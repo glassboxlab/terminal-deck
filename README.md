@@ -13,6 +13,12 @@ I had more than 20 terminals open, most of them running coding agents, and kept 
 ## Install
 
 ```bash
+npx @glassboxlab/terminal-deck
+```
+
+Or from source:
+
+```bash
 git clone https://github.com/glassboxlab/terminal-deck && cd terminal-deck
 sh app/build.sh && open ~/Applications/"Terminal Deck.app"
 ```

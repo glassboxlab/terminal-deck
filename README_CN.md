@@ -13,6 +13,12 @@
 ## 安装
 
 ```bash
+npx @glassboxlab/terminal-deck
+```
+
+或者从源码安装：
+
+```bash
 git clone https://github.com/glassboxlab/terminal-deck && cd terminal-deck
 sh app/build.sh && open ~/Applications/"Terminal Deck.app"
 ```
