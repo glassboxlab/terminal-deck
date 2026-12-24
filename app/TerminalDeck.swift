@@ -9,6 +9,12 @@ final class DeckWebView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// The title row: the deck is dragged by it.
+final class GripView: NSView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+}
+
 final class DeckWindow: NSWindow {
     override func constrainFrameRect(_ r: NSRect, to screen: NSScreen?) -> NSRect { r }      // it may slide past an edge
     override var canBecomeKey: Bool { true }
@@ -65,15 +71,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var port = 0
     var window: NSWindow!
     var web: DeckWebView!
+    let glass = NSVisualEffectView()
+    let grip = GripView()
     var server: Process?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
         window = DeckWindow(contentRect: NSRect(x: 0, y: 0, width: 250, height: 600),
-                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+                              styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
         window.title = "Terminals"
-        window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = true
         window.isOpaque = false
         window.backgroundColor = .clear
         window.minSize = NSSize(width: 190, height: 150)
@@ -81,18 +87,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.delegate = self
         window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = true }
+        window.hasShadow = true
         let conf = WKWebViewConfiguration()
         conf.userContentController.add(self, name: "deck")
         web = DeckWebView(frame: .zero, configuration: conf)
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground")
-        let glass = NSVisualEffectView()
         glass.material = .hudWindow
         glass.blendingMode = .behindWindow
         glass.state = .active
         web.autoresizingMask = [.width, .height]
+        web.wantsLayer = true
+        web.layer?.masksToBounds = true
         glass.addSubview(web)
+        glass.addSubview(grip)
         window.contentView = glass
         startFollowing()
         startServer()
@@ -285,8 +293,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return id == "com.apple.Terminal" || id == Bundle.main.bundleIdentifier
     }
 
-    let gap: CGFloat = 8                   // the drawer floats a little off the edge
-    var room: CGFloat { thickness + 2 * gap }
+    let gap: CGFloat = 8                   // only at the bottom, above the Dock; the other edges are touched
+    var room: CGFloat { side == .bottom ? thickness + gap : thickness }
+
+    /// Only a corner that touches no edge of the screen is round.
+    func shape() {
+        let r: CGFloat = 12, b = glass.bounds
+        let round: CACornerMask = side == .left ? .layerMaxXMinYCorner : side == .right ? .layerMinXMinYCorner : []
+        let hole = NSImage(size: NSSize(width: 3 * r, height: 3 * r), flipped: false) { box in
+            // larger than the image, so that the other corners fall outside
+            let path = NSRect(x: self.side == .left ? -r : 0, y: 0, width: box.width + r, height: box.height + r)
+            (round.isEmpty ? NSBezierPath(rect: box) : NSBezierPath(roundedRect: path, xRadius: r, yRadius: r)).fill()
+            return true
+        }
+        hole.capInsets = NSEdgeInsets(top: r, left: r, bottom: r, right: r)
+        hole.resizingMode = .stretch
+        glass.maskImage = hole
+        web.layer?.cornerRadius = round.isEmpty ? 0 : r
+        // the web view counts from the top
+        web.layer?.maskedCorners = web.isFlipped ? (side == .left ? .layerMaxXMaxYCorner : .layerMinXMaxYCorner) : round
+        grip.frame = NSRect(x: 0, y: b.height - 28, width: upright ? b.width : 236, height: 28)
+        grip.autoresizingMask = upright ? [.width, .minYMargin] : [.minYMargin]
+        window.invalidateShadow()
+    }
 
     /// Along one edge of the screen, over whatever is there.
     func drawerFrame() -> CGRect {
@@ -297,7 +326,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         case .top: r = CGRect(x: s.minX, y: s.minY, width: s.width, height: t)
         case .bottom: r = CGRect(x: s.minX, y: s.maxY - t, width: s.width, height: t)
         }
-        return r.insetBy(dx: gap, dy: gap)
+        // macOS leaves one point free under the menu bar: go up to it
+        let up: CGFloat = side == .bottom ? 0 : 1
+        return CGRect(x: r.minX, y: r.minY - up, width: r.width, height: r.height - gap + up)
     }
     func tucked(_ r: CGRect) -> CGRect {
         switch side {
@@ -338,6 +369,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             window.orderFrontRegardless()
         }
         handle?.orderOut(nil)
+        shape()
         slide(to: home, alpha: 1)
     }
     func conceal() {
@@ -545,7 +577,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         reveal()                                     // show once where it lives, then hide
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.armed = true }
     }
-    func windowShouldClose(_ w: NSWindow) -> Bool { conceal(); return false }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool {
         tell("activate")                             // the Dock icon brings the terminals and the list
         reveal()
@@ -554,6 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     func applicationWillTerminate(_ n: Notification) { server?.terminationHandler = nil; server?.terminate() }
 
+    @objc func closeDeck() { conceal() }
     @objc func newTerminal() { web.evaluateJavaScript("newTerm(false)") }
     @objc func newHere() { web.evaluateJavaScript("newTerm(true)") }
     @objc func reload() { port == 0 ? startServer() : load() }
@@ -582,7 +614,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         pin.state = UserDefaults.standard.bool(forKey: "pinned") ? .on : .off
         add("Window", [item("Larger", #selector(larger), "+"), item("Smaller", #selector(smaller), "-"), item("Fill Screen", #selector(fill), "0"),
                        pin, item("Reload", #selector(reload), "r"),
-                       item("Close", #selector(NSWindow.performClose(_:)), "w")])
+                       item("Close", #selector(closeDeck), "w")])
         NSApp.mainMenu = bar
     }
 }
