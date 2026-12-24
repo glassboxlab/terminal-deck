@@ -13,17 +13,11 @@
 ## 安装
 
 ```bash
-npx @glassboxlab/terminal-deck
-```
-
-或者
-
-```bash
 git clone https://github.com/glassboxlab/terminal-deck && cd terminal-deck
 sh app/build.sh && open ~/Applications/"Terminal Deck.app"
 ```
 
-两种方式都是在你的 Mac 上现场构建，只要几秒。需要 macOS 12 以上和苹果命令行工具（`xcode-select --install`）。macOS 会问一次是否允许控制 Terminal，请选**允许**。
+app 在你的 Mac 上现场构建，只要几秒。需要 macOS 12 以上和苹果命令行工具（`xcode-select --install`）。macOS 会问一次是否允许控制 Terminal，请选**允许**。
 
 ## 功能
 

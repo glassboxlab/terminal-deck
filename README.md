@@ -13,17 +13,11 @@ I had more than 20 terminals open, most of them running coding agents, and kept 
 ## Install
 
 ```bash
-npx @glassboxlab/terminal-deck
-```
-
-or
-
-```bash
 git clone https://github.com/glassboxlab/terminal-deck && cd terminal-deck
 sh app/build.sh && open ~/Applications/"Terminal Deck.app"
 ```
 
-Both build the app on your Mac in a few seconds. You need macOS 12 or later and Apple's command line tools (`xcode-select --install`). macOS asks once whether Terminal Deck may control Terminal: choose **Allow**.
+This builds the app on your Mac in a few seconds. You need macOS 12 or later and Apple's command line tools (`xcode-select --install`). macOS asks once whether Terminal Deck may control Terminal: choose **Allow**.
 
 ## What it does
 
