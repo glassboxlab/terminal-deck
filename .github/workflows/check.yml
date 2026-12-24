@@ -1,0 +1,9 @@
+name: check
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -B test/test_deck.py
+      - run: sh app/build.sh "$RUNNER_TEMP"

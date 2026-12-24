@@ -1,0 +1,6 @@
+node_modules/
+out/
+md-files/
+__pycache__/
+.DS_Store
+*.tgz

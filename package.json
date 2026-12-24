@@ -1,0 +1,16 @@
+{
+  "name": "@glassboxlab/terminal-deck",
+  "version": "0.1.0",
+  "description": "All your macOS terminals as live thumbnails on the edge of the screen. Hover, click, and the real window comes up.",
+  "keywords": ["terminal", "macos", "window-manager", "claude-code", "codex", "ai-agents", "productivity", "swift"],
+  "bin": { "terminal-deck": "bin/terminal-deck.mjs" },
+  "files": ["bin/", "app/", "server/server.py", "server/terminals.py", "server/demo.py", "server/deck.html", "README_CN.md"],
+  "scripts": { "test": "python3 -B test/test_deck.py", "demo": "python3 -B server/server.py --demo" },
+  "os": ["darwin"],
+  "engines": { "node": ">=18" },
+  "repository": { "type": "git", "url": "git+https://github.com/glassboxlab/terminal-deck.git" },
+  "homepage": "https://github.com/glassboxlab/terminal-deck#readme",
+  "bugs": "https://github.com/glassboxlab/terminal-deck/issues",
+  "license": "MIT",
+  "publishConfig": { "access": "public" }
+}
