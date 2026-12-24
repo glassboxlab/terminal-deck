@@ -63,11 +63,20 @@ class Terminals(unittest.TestCase):
             b = [250, 34, 1496, 918]
             got = terminals.layout("focus", ["ttys005"], b)           # the chosen one is the big one
             self.assertEqual((got["ttys"][0], got["tiles"][0][0], len(got["tiles"])), ("ttys005", 5, 4))
+            self.assertEqual(got["was"][0], [5, 0, 0, 500, 400])      # its place before, to go back to
             terminals.layout("all", ["ttys003", "ttys006"], b)        # marked ones only, even from the Dock
             terminals.layout("all", [], b)
             self.assertEqual(ran, [[5, 1, 2, 4], [3, 6], [1, 2, 4, 5, 6]])
             with self.assertRaises(terminals.FocusError):
                 terminals.layout("nope", [], b)
+
+    def test_without_bounds_no_window_is_resized(self):
+        term, ran = {"tty": "ttys001", "app": "Terminal"}, []
+        with mock.patch.object(terminals, "_osa", lambda s, *a: ran.append((s, a)) or ("9" if s == terminals.TIDY else "ok")):
+            terminals.focus("ttys001", [term], None)
+            self.assertEqual(ran, [(terminals.RAISE, ("/dev/ttys001", "1"))])
+            terminals.focus("ttys001", [term], [0, 0, 800, 600])      # one size for all: the others follow
+            self.assertEqual(ran[-1][0], terminals.TIDY)
 
     def test_new_terminal_quotes_the_folder(self):
         ran = []

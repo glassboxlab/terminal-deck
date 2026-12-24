@@ -1,6 +1,6 @@
 {
   "name": "@glassboxlab/terminal-deck",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "All your macOS terminals as live thumbnails on the edge of the screen. Hover, click, and the real window comes up.",
   "keywords": ["terminal", "macos", "window-manager", "claude-code", "codex", "ai-agents", "productivity", "swift"],
   "bin": { "terminal-deck": "bin/terminal-deck.mjs" },

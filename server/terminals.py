@@ -295,7 +295,8 @@ def layout(kind, ttys, bounds):
     tiles = [[w["id"]] + r for w, r in zip(chosen, rects(kind, len(chosen), bounds))]
     if tiles:
         _osa(PLACE, *(str(x) for t in tiles for x in t))
-    return {"ok": True, "tiles": tiles, "ttys": [next((t for t in ttys if t in w["ttys"]), w["ttys"][0]) for w in chosen]}
+    was = [[w["id"]] + w["bounds"] for w in chosen]       # to go back there after the layout
+    return {"ok": True, "tiles": tiles, "was": was, "ttys": [next((t for t in ttys if t in w["ttys"]), w["ttys"][0]) for w in chosen]}
 
 
 def new(folder="", bounds=None):
@@ -317,7 +318,7 @@ def focus(tty, terms=None, bounds=None, activate=True):
         said = _osa(RAISE, "/dev/" + tty, "1" if activate else "0", *bounds_args(bounds))
         if said != "ok":
             raise FocusError("Terminal did not bring that window forward" if said == "stuck" else "That window is closed")
-        if bounds_args(bounds):         # the others line up behind it, so nothing sticks out or covers the list
+        if bounds_args(bounds):         # one size for all: the others line up behind it, so nothing sticks out or covers the list
             tidy(bounds)
         return {"ok": True, "exact": True, "app": t["app"]}
     if not activate:

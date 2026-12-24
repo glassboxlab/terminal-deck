@@ -25,6 +25,7 @@ This builds the app on your Mac in a few seconds. You need macOS 12 or later and
 - **Sticks to any edge.** Drag it to the left, right, top or bottom of the screen. It snaps there and remembers.
 - **Shows what each terminal is doing.** Live text, folder name, and for Claude Code sessions the title and state: a green dot for working, *needs you* for a permission prompt, or how long it has been your turn.
 - **Any window size.** Resize or move one terminal and the others take the same place behind it, so switching never leaves a mess.
+- **Or a size for each.** Press `⌘E` and every terminal keeps its own size and place. A layout borrows them and puts them back.
 - **Several at once.** Two side by side, one big and three small, four in a grid, or all of them. ⌘-click cards to choose which.
 - **New terminals** in your home folder, or in the folder of the selected one.
 
@@ -33,6 +34,7 @@ This builds the app on your Mac in a few seconds. You need macOS 12 or later and
 | `↑` `↓` / `Enter` | flip through terminals / start typing in one |
 | `⌘N` / `⇧⌘N` | new terminal / in the same folder |
 | `⌘+` / `⌘−` / `⌘0` | terminals larger / smaller / fill the screen |
+| `⌘E` | one size for all / every terminal its own size |
 | `⌘T` | always show the deck |
 
 ## Limits

@@ -117,6 +117,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         func next() { if !steps.isEmpty { let (d, f) = steps.removeFirst(); DispatchQueue.main.asyncAfter(deadline: .now() + d) { f(); next() } } }
         func at(_ d: Double, _ f: @escaping () -> Void) { steps.append((d, f)) }
         testMouse = CGPoint(x: 700, y: 450); testDown = false
+        if ProcessInfo.processInfo.environment["DECK_TEST"] == "sizes" {       // opens two windows of its own
+            var a = 0, b = 0
+            let was = own
+            func open(_ r: String) -> Int {
+                tell("do script \"\"")
+                usleep(500_000)
+                let id = Int(tell("get id of front window")?.int32Value ?? 0)
+                tell("set bounds of window id \(id) to \(r)")
+                return id
+            }
+            func both(_ s: String) { log("\(s): A \(bounds(of: a).map(braces) ?? "-") B \(bounds(of: b).map(braces) ?? "-") front \(termID == a ? "A" : termID == b ? "B" : "?") slot \(braces(slot))") }
+            func pick(_ id: Int) { let tty = tell("get tty of selected tab of window id \(id)")?.stringValue ?? ""; web.evaluateJavaScript("pollTerms().then(()=>pickTerm('\((tty as NSString).lastPathComponent)'));0") }
+            at(3) { self.setOwn(true); a = open("{300, 100, 900, 500}") }
+            at(1) { b = open("{500, 200, 1300, 800}") }
+            at(1.5) { both("two sizes"); pick(a) }
+            at(3) { both("picked A"); pick(b) }
+            at(3) { both("picked B"); self.larger() }
+            at(1.5) { both("B larger"); self.web.evaluateJavaScript("S.marks=new Set([S.term,S.terms.find(t=>t.tty!==S.term&&t.exact).tty]);chooseLayout('two');0") }
+            at(3) { both("side by side"); self.web.evaluateJavaScript("chooseLayout('one');0") }
+            at(3) { both("one again"); self.tell("close window id \(a)\nclose window id \(b)"); self.setOwn(was) }
+            at(1) { NSApp.terminate(nil) }
+            next()
+            return
+        }
         at(3) { show("first look"); self.fill() }
         at(1.5) { show("left alone"); self.testMouse = CGPoint(x: self.slot.minX, y: 450) }
         at(0.8) { show("mouse at left edge"); self.testMouse = CGPoint(x: 700, y: 450) }
@@ -168,6 +192,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // ------------------------------------------------------------ places
     // `slot` is where the terminals are, in the top-left coordinates that AppleScript and CGWindowList use. One
     // terminal fills it, or several share it; the others wait behind. The drawer belongs to the screen.
+    // With `own` on, every terminal keeps its own size and place, and `slot` is just where the front one is.
+    var own = false
+    var before: [Int: CGRect] = [:]        // where the windows of a layout were before it
     var slot = CGRect.zero
     var seenTerm = CGRect.zero
     var termID = 0
@@ -183,7 +210,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         guard let d = m.body as? [String: Any] else { return }
         if let z = d["zoom"] as? String { z == "larger" ? larger() : smaller() }
+        if let on = d["own"] as? Bool { setOwn(on) }
         if let list = d["tiles"] as? [[Double]] {
+            if own && tiles.isEmpty && !list.isEmpty { slot = free }        // a layout gets the whole screen
+            for w in d["was"] as? [[Double]] ?? [] where w.count == 5 && before[Int(w[0])] == nil {
+                before[Int(w[0])] = CGRect(x: w[1], y: w[2], width: w[3] - w[1], height: w[4] - w[2])
+            }
+            if list.isEmpty {
+                if own && !before.isEmpty {
+                    tell(before.map { "try\nset bounds of window id \($0.key) to \(braces($0.value))\nend try" }.joined(separator: "\n"))
+                }
+                before = [:]
+            }
             tiles = list.filter { $0.count == 5 }.map { t in
                 let r = CGRect(x: t[1], y: t[2], width: t[3] - t[1], height: t[4] - t[2])
                 return Tile(id: Int(t[0]), part: part(r), seen: .zero)
@@ -231,6 +269,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return NSScreen.screens.first { $0.frame.contains(c) } ?? NSScreen.main ?? NSScreen.screens[0]
     }
     var stage: CGRect { topLeft(screen.visibleFrame) }
+    /// The screen without a pinned drawer.
+    var free: CGRect {
+        var s = stage
+        if pinned {
+            switch side {
+            case .left: s.origin.x += room; s.size.width -= room
+            case .right: s.size.width -= room
+            case .top: s.origin.y += room; s.size.height -= room
+            case .bottom: s.size.height -= room
+            }
+        }
+        return s
+    }
+    func setOwn(_ on: Bool) {
+        own = on
+        UserDefaults.standard.set(on, forKey: "ownSize")
+        ownItem.state = on ? .on : .off
+        tellStage()
+        if !on { slotChanged() }                     // they line up with the front one again
+    }
+    @objc func toggleOwn() { setOwn(!own) }
+    lazy var ownItem = NSMenuItem(title: "Every Terminal Keeps Its Own Size", action: #selector(toggleOwn), keyEquivalent: "e")
 
     @discardableResult
     func tell(_ body: String) -> NSAppleEventDescriptor? {
@@ -257,6 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let d = UserDefaults.standard
         side = Side(rawValue: d.string(forKey: "side") ?? "") ?? .left
         pinned = d.bool(forKey: "pinned")
+        own = d.bool(forKey: "ownSize")
         let s = stage                                // a comfortable size to begin with; any other is remembered
         slot = CGRect(x: s.minX + s.width * 0.16, y: s.minY + s.height * 0.08, width: s.width * 0.68, height: s.height * 0.8).integral
         if let v = d.array(forKey: "slot") as? [Double], v.count == 4, v[2] > 300, v[3] > 200 {
@@ -528,7 +589,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         guard let (id, b) = frontTerminal() else { termID = 0; return }
         if id != termID {                            // another terminal came to the front: it takes the slot
             termID = id
-            if abs(b.minX - slot.minX) > 2 || abs(b.minY - slot.minY) > 2 || abs(b.width - slot.width) > 24 || abs(b.height - slot.height) > 24 {
+            if own {                                 // or stays where it is
+                slot = b
+                dirtySince = now
+            } else if abs(b.minX - slot.minX) > 2 || abs(b.minY - slot.minY) > 2 || abs(b.width - slot.width) > 24 || abs(b.height - slot.height) > 24 {
                 moveTerminals()
                 dirtySince = now                     // and the ones behind it follow
             }
@@ -536,7 +600,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             seenTerm = b
         } else if now < quietUntil {
             seenTerm = b                             // Terminal rounds to whole characters
-        } else if b != seenTerm {                    // moved or resized by hand: that is the size from now on
+        } else if b != seenTerm || (own && b != slot) {      // moved or resized by hand: that is the size from now on
             seenTerm = b
             slot = b
             dirtySince = now
@@ -547,6 +611,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func settle() {
         UserDefaults.standard.set([slot.minX, slot.minY, slot.width, slot.height].map { Double($0) }, forKey: "slot")
         tellStage()
+        if own { return }
         let front = tiles.isEmpty ? [termID] : tiles.map { $0.id }
         tell("""
         repeat with k in (get id of every window)
@@ -559,7 +624,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func tellStage() {
-        web.evaluateJavaScript("window.deckStage=[\(Int(slot.minX)),\(Int(slot.minY)),\(Int(slot.maxX)),\(Int(slot.maxY))]")
+        let s = own && tiles.isEmpty ? free : slot
+        web.evaluateJavaScript("window.deckStage=[\(Int(s.minX)),\(Int(s.minY)),\(Int(s.maxX)),\(Int(s.maxY))];setOwn(\(own))")
     }
 
     /// Everything larger or smaller, kept on this screen.
@@ -594,6 +660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         UserDefaults.standard.set(pinned, forKey: "pinned")
         item.state = pinned ? .on : .off
         if pinned { makeRoom() }
+        tellStage()
         reveal()
     }
 
@@ -611,9 +678,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         add("Terminal Deck", [item("Hide", #selector(NSApplication.hide(_:)), "h"), item("Quit", #selector(NSApplication.terminate(_:)), "q")])
         add("Terminal", [item("New Terminal", #selector(newTerminal), "n"), shift])
         let pin = item("Always Show", #selector(togglePin(_:)), "t")
+        ownItem.state = UserDefaults.standard.bool(forKey: "ownSize") ? .on : .off
         pin.state = UserDefaults.standard.bool(forKey: "pinned") ? .on : .off
         add("Window", [item("Larger", #selector(larger), "+"), item("Smaller", #selector(smaller), "-"), item("Fill Screen", #selector(fill), "0"),
-                       pin, item("Reload", #selector(reload), "r"),
+                       ownItem, pin, item("Reload", #selector(reload), "r"),
                        item("Close", #selector(closeDeck), "w")])
         NSApp.mainMenu = bar
     }
